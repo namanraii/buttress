@@ -234,3 +234,11 @@ severity = "warning"
     assert payload["passed"] is False
     assert payload["passed_contracts"] == 0
     assert payload["failed_contracts"] == 1
+
+    # Default error threshold keeps warning-only runs passing
+    default_res = runner.invoke(cli, ["-r", str(tmp_path), "check", "-f", "json"])
+    assert default_res.exit_code == 0
+    default_payload = json.loads(default_res.output)
+    assert default_payload["passed"] is True
+    assert default_payload["passed_contracts"] == 1
+    assert default_payload["failed_contracts"] == 0

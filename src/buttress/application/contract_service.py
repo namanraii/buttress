@@ -219,7 +219,11 @@ class ContractService:
                 or (treat_warnings_as_errors and f.severity == Severity.WARNING)
                 for f in kept_findings
             )
-            effective_passed = not has_failing
+            effective_passed = (
+                res.passed and not has_failing
+                if len(kept_findings) == len(res.findings)
+                else not has_failing
+            )
             if len(kept_findings) == len(res.findings) and res.passed == effective_passed:
                 filtered_results.append(res)
             else:

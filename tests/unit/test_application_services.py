@@ -139,6 +139,42 @@ class TestContractService:
         )
         assert len(active_supp) == 0
         assert len(suppressed_res) == 1
+        assert summary2.passed is True
+
+    def test_evaluate_all_preserves_failed_result_without_error_or_warning_findings(
+        self, simple_graph: DependencyGraph
+    ) -> None:
+        from buttress.contracts.base import BaseContract, ContractResult
+
+        class _AlwaysFailNoErrorContract(BaseContract):
+            contract_type = "always_fail_no_error"
+
+            def __init__(self) -> None:
+                super().__init__(
+                    name="AlwaysFailNoError",
+                    contract_type="always_fail_no_error",
+                    severity=Severity.INFO,
+                )
+
+            def validate_definition(self) -> None:
+                pass
+
+            def evaluate(self, graph: DependencyGraph) -> ContractResult:
+                return ContractResult(
+                    contract_name=self.name,
+                    contract_type=self.contract_type,
+                    passed=False,
+                    findings=(),
+                )
+
+        service = ContractService()
+        _, _, summary = service.evaluate_all(
+            simple_graph,
+            [_AlwaysFailNoErrorContract()],
+            treat_warnings_as_errors=True,
+        )
+        assert summary.passed is False
+        assert summary.failed_contracts == 1
 
 
 class TestBaselineService:
