@@ -171,10 +171,23 @@ def check_cmd(
             click.echo(rendered_empty)
         sys.exit(0)
 
+    current_click_ctx = click.get_current_context(silent=True)
+    fail_on_source = (
+        current_click_ctx.get_parameter_source("fail_on") if current_click_ctx else None
+    )
+    effective_fail_on = fail_on.lower()
+    if (
+        config.treat_warnings_as_errors
+        and fail_on_source == click.core.ParameterSource.DEFAULT
+    ):
+        effective_fail_on = "warning"
+    fail_on_warnings = effective_fail_on == "warning"
+
     active_findings, suppressed_findings, summary = contract_service.evaluate_all(
         graph=scan_result.graph,
         contracts=contracts,
         suppressions=scan_result.suppressions,
+        treat_warnings_as_errors=fail_on_warnings,
     )
 
     # 3. Handle baseline comparison
@@ -233,16 +246,7 @@ def check_cmd(
         click.echo(rendered_output)
 
     # 5. Determine exit code (respect config.treat_warnings_as_errors unless CLI --fail-on explicitly overridden)
-    current_click_ctx = click.get_current_context(silent=True)
-    fail_on_source = current_click_ctx.get_parameter_source("fail_on") if current_click_ctx else None
-    effective_fail_on = fail_on.lower()
-    if (
-        config.treat_warnings_as_errors
-        and fail_on_source == click.core.ParameterSource.DEFAULT
-    ):
-        effective_fail_on = "warning"
-
-    threshold_severity = Severity.WARNING if effective_fail_on == "warning" else Severity.ERROR
+    threshold_severity = Severity.WARNING if fail_on_warnings else Severity.ERROR
     failing_violations = [
         f for f in active_findings
         if f.severity == Severity.ERROR or (threshold_severity == Severity.WARNING and f.severity == Severity.WARNING)

@@ -12,6 +12,7 @@ Verifies standard CLI exit codes:
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -159,3 +160,77 @@ def test_cli_contracts_audit_configuration_error_exits_3(tmp_path: Path) -> None
 
     res_json = runner.invoke(cli, ["--root", str(tmp_path), "--profile", "missing", "contracts", "audit", "--json"])
     assert res_json.exit_code == 3
+
+
+def test_cli_json_treat_warnings_as_errors_reports_failed_summary(tmp_path: Path) -> None:
+    """JSON summary agrees with exit code 1 when treat_warnings_as_errors is true."""
+    src_dir = tmp_path / "pkg"
+    src_dir.mkdir()
+    (src_dir / "__init__.py").write_text("", encoding="utf-8")
+    (src_dir / "a.py").write_text("import pkg.b\n", encoding="utf-8")
+    (src_dir / "b.py").write_text("", encoding="utf-8")
+
+    cfg_file = tmp_path / "buttress.toml"
+    cfg_file.write_text(
+        """source_roots = ["."]
+treat_warnings_as_errors = true
+
+[[contracts]]
+name = "WarnB"
+type = "forbidden"
+source_modules = ["pkg.a"]
+forbidden_modules = ["pkg.b"]
+severity = "warning"
+""",
+        encoding="utf-8",
+    )
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["-r", str(tmp_path), "check", "-f", "json"])
+    assert result.exit_code == 1
+    payload = json.loads(result.output)
+    assert payload["passed"] is False
+    assert payload["total_contracts"] == 1
+    assert payload["passed_contracts"] == 0
+    assert payload["failed_contracts"] == 1
+    assert payload["total_findings"] == 1
+
+    # Explicit --fail-on error overrides config treat_warnings_as_errors
+    override = runner.invoke(cli, ["-r", str(tmp_path), "check", "-f", "json", "--fail-on", "error"])
+    assert override.exit_code == 0
+    override_payload = json.loads(override.output)
+    assert override_payload["passed"] is True
+    assert override_payload["passed_contracts"] == 1
+    assert override_payload["failed_contracts"] == 0
+
+
+def test_cli_json_fail_on_warning_flag_reports_failed_summary(tmp_path: Path) -> None:
+    """JSON summary agrees with exit code 1 when --fail-on warning is passed."""
+    src_dir = tmp_path / "pkg"
+    src_dir.mkdir()
+    (src_dir / "__init__.py").write_text("", encoding="utf-8")
+    (src_dir / "a.py").write_text("import pkg.b\n", encoding="utf-8")
+    (src_dir / "b.py").write_text("", encoding="utf-8")
+
+    cfg_file = tmp_path / "buttress.toml"
+    cfg_file.write_text(
+        """source_roots = ["."]
+treat_warnings_as_errors = false
+
+[[contracts]]
+name = "WarnB"
+type = "forbidden"
+source_modules = ["pkg.a"]
+forbidden_modules = ["pkg.b"]
+severity = "warning"
+""",
+        encoding="utf-8",
+    )
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["-r", str(tmp_path), "check", "-f", "json", "--fail-on", "warning"])
+    assert result.exit_code == 1
+    payload = json.loads(result.output)
+    assert payload["passed"] is False
+    assert payload["passed_contracts"] == 0
+    assert payload["failed_contracts"] == 1

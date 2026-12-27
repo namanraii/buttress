@@ -144,6 +144,8 @@ class ContractService:
         graph: DependencyGraph,
         contracts: Sequence[BaseContract],
         suppressions: Optional[Sequence[Suppression]] = None,
+        *,
+        treat_warnings_as_errors: bool = False,
     ) -> tuple[list[Finding], list[Finding], EvaluationSummary]:
         """Evaluate all contracts, filter suppressions, and return active findings and summary."""
         start_time = time.time()
@@ -212,15 +214,20 @@ class ContractService:
         filtered_results: list[ContractResult] = []
         for res in results:
             kept_findings = tuple(f for f in res.findings if id(f) not in suppressed_set)
-            if len(kept_findings) == len(res.findings):
+            has_failing = any(
+                f.severity == Severity.ERROR
+                or (treat_warnings_as_errors and f.severity == Severity.WARNING)
+                for f in kept_findings
+            )
+            effective_passed = not has_failing
+            if len(kept_findings) == len(res.findings) and res.passed == effective_passed:
                 filtered_results.append(res)
             else:
-                has_err = any(f.severity == Severity.ERROR for f in kept_findings)
                 filtered_results.append(
                     ContractResult(
                         contract_name=res.contract_name,
                         contract_type=res.contract_type,
-                        passed=not has_err,
+                        passed=effective_passed,
                         findings=kept_findings,
                         execution_time_seconds=res.execution_time_seconds,
                         warnings=res.warnings,
