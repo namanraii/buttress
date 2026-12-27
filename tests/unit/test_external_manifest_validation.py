@@ -1129,3 +1129,23 @@ class TestManifestParserErrorHandling:
         missing_flit.write_text('[project]\nname = "sample"\ndependencies = ["click>=8.0"]\n', encoding="utf-8")
         deps_no_flit = parser.parse_pyproject(missing_flit)
         assert deps_no_flit.production == {"click"}
+
+
+def test_parse_setup_cfg_percent_encoded_url(tmp_path: Path) -> None:
+    setup_cfg = tmp_path / "setup.cfg"
+    setup_cfg.write_text(
+        "[options]\n"
+        "install_requires =\n"
+        "    pkg @ https://example.com/pkg%201.0.whl\n"
+        "\n"
+        "[options.extras_require]\n"
+        "dev =\n"
+        "    devpkg @ https://example.com/dev%201.0.whl\n",
+        encoding="utf-8",
+    )
+
+    parser = ManifestParser(tmp_path)
+    deps = parser.parse_setup_cfg(setup_cfg)
+
+    assert "pkg" in deps.production
+    assert "devpkg" in deps.development
